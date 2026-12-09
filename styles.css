@@ -165,6 +165,41 @@ select:focus {
     border-color: var(--accent);
 }
 
+.input-with-action {
+    position: relative;
+}
+
+.input-with-action input[type="text"] {
+    padding-right: 30px;
+}
+
+.input-action {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #888;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 24px;
+}
+
+.input-action:hover,
+.input-action:focus-visible {
+    color: var(--accent);
+    background: none;
+}
+
+.input-action:disabled {
+    cursor: wait;
+    color: var(--accent);
+}
+
 .checkbox-group {
     display: flex;
     align-items: center;

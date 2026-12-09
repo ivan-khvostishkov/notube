@@ -140,6 +140,32 @@ document.addEventListener('DOMContentLoaded', function() {
     const favoritesList = document.getElementById('favoritesList');
     const saveToFavoritesCheckbox = document.getElementById('saveToFavorites');
 
+    // Fetch the title from YouTube into the title field, for the user to edit
+    const fetchTitleButton = document.getElementById('fetchTitleButton');
+    fetchTitleButton.addEventListener('click', async () => {
+        if (!videoInput.value.trim()) {
+            alert('Enter a video or playlist first');
+            videoInput.focus();
+            return;
+        }
+        const icon = fetchTitleButton.querySelector('i');
+        fetchTitleButton.disabled = true;
+        icon.className = 'fas fa-spinner fa-spin';
+        try {
+            const title = await fetchYouTubeTitle(videoInput.value);
+            if (title) {
+                titleInput.value = title;
+                titleInput.focus();
+                titleInput.select();
+            } else {
+                alert('Could not fetch the title. Please type it in.');
+            }
+        } finally {
+            icon.className = 'fas fa-wand-magic-sparkles';
+            fetchTitleButton.disabled = false;
+        }
+    });
+
     // Set current year
     currentYearSpan.textContent = new Date().getFullYear();
 
@@ -479,6 +505,44 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         throw lastError || new Error('All proxies failed');
+    }
+
+    // Title of what the input points to: the playlist's title for a playlist, otherwise the
+    // first video's. YouTube's oEmbed endpoint answers cross-origin requests; noembed.com
+    // and the CORS proxies are fallbacks for when it does not.
+    async function fetchYouTubeTitle(input) {
+        const token = input.trim().split(/\s+/)[0];
+        if (!token) return null;
+        const playlistId = detectPlaylistId(token);
+        let pageUrl;
+        if (playlistId) {
+            pageUrl = `https://www.youtube.com/playlist?list=${playlistId}`;
+        } else {
+            const match = token.match(VIDEO_URL_REGEX);
+            const videoId = match ? match[1] : token;
+            if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
+            pageUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        }
+        const oembedUrl = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(pageUrl)}`;
+        const parseTitle = text => {
+            const data = JSON.parse(text);
+            if (data && typeof data.title === 'string' && data.title.trim()) return data.title.trim();
+            throw new Error(data && data.error ? data.error : 'No title in response');
+        };
+        const attempts = [
+            async () => parseTitle(await (await fetchWithTimeout(oembedUrl, {}, 8000)).text()),
+            async () => parseTitle(await (await fetchWithTimeout(
+                `https://noembed.com/embed?url=${encodeURIComponent(pageUrl)}`, {}, 8000)).text()),
+            async () => parseTitle(await fetchViaProxy(oembedUrl)),
+        ];
+        for (const attempt of attempts) {
+            try {
+                return await attempt();
+            } catch (error) {
+                console.warn('Title lookup attempt failed:', error.message);
+            }
+        }
+        return null;
     }
 
     // The embedded player caps a playlist at 200 videos
